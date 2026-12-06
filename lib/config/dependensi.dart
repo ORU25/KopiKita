@@ -18,6 +18,7 @@ import '../data/repositories/product_repository_firestore.dart';
 import '../data/repositories/profil_repository_firestore.dart';
 import '../data/repositories/push_repository_fcm.dart';
 import '../data/repositories/voucher_repository_firestore.dart';
+import '../data/services/layanan_cloudinary.dart';
 import '../domain/repositories/app_settings_repository.dart';
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/favorit_repository.dart';
@@ -78,7 +79,14 @@ List<SingleChildWidget> buatPenyedia() {
     Provider<MenuConfigRepository>(
       create: (_) => MenuConfigRepositoryFirestore(),
     ),
-    Provider<FotoRepository>(create: (_) => FotoRepositoryCloudinary()),
+    // Layanan REST : http.Client ditutup otomatis lewat `dispose`.
+    Provider<LayananCloudinary>(
+      create: (_) => LayananCloudinary(),
+      dispose: (_, layanan) => layanan.tutup(),
+    ),
+    Provider<FotoRepository>(
+      create: (c) => FotoRepositoryCloudinary(c.read<LayananCloudinary>()),
+    ),
     Provider<PushRepository>(create: (_) => PushRepositoryFcm()),
     // Fitur perangkat (Pertemuan 13): lokasi, kamera/galeri, Pengaturan
     Provider<LayananLokasi>(create: (_) => const LayananLokasiGeolocator()),

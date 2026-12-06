@@ -1,48 +1,37 @@
-import 'dart:convert';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../../domain/hasil.dart';
 import '../../domain/repositories/foto_repository.dart';
+import '../api_exception.dart';
+import '../models/unggahan_cloudinary.dart';
+import '../services/layanan_cloudinary.dart';
 
-/// FotoRepositoryCloudinary: unggah gambar ke Cloudinary (REST, unsigned preset).
-/// Konstanta harus sama dengan repo `kopikita-web` (lihat .env di sana).
+/// FotoRepositoryCloudinary (REPOSITORY): meminta JSON mentah ke layanan,
+/// mengubahnya menjadi model, lalu menerjemahkan SEMUA galat jaringan menjadi
+/// Kegagalan milik aplikasi (UI tidak pernah melihat exception HTTP).
 class FotoRepositoryCloudinary implements FotoRepository {
-  FotoRepositoryCloudinary({http.Client? klien, this.folder = 'foto-profil'})
-    : _klien = klien ?? http.Client();
+  FotoRepositoryCloudinary(this._layanan, {this.folder = 'foto-profil'});
 
-  final http.Client _klien; // Bisa diganti MockClient saat tes
+  final LayananCloudinary _layanan;
   final String folder; // Unsigned preset wajib mengizinkan folder ini
-
-  // Samakan dengan VITE_CLOUDINARY_CLOUD_NAME di kopikita-web/.env
-  static const _cloudName = 'djdz9inbp';
-  // Samakan dengan VITE_CLOUDINARY_UPLOAD_PRESET di kopikita-web/.env
-  static const _uploadPreset = 'kopikita_menu';
 
   @override
   Future<Hasil<String>> unggah(Uint8List bytes) async {
-    final uri = Uri.parse(
-      'https://api.cloudinary.com/v1_1/$_cloudName/image/upload',
-    );
-    final req = http.MultipartRequest('POST', uri)
-      ..fields['upload_preset'] = _uploadPreset
-      ..fields['folder'] = folder
-      ..files.add(
-        http.MultipartFile.fromBytes('file', bytes, filename: 'foto.jpg'),
-      );
     try {
-      final res = await http.Response.fromStream(await _klien.send(req));
-      if (res.statusCode != 200) {
-        return Gagal(LayananBermasalah('cloudinary-${res.statusCode}'));
-      }
-      final url = (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'];
-      if (url is! String || url.isEmpty) {
-        return const Gagal(LayananBermasalah('cloudinary-tanpa-url'));
-      }
-      return Berhasil(url);
+      final Map<String, dynamic> json = await _layanan.unggahGambar(
+        bytes,
+        folder: folder,
+      );
+      return Berhasil(UnggahanCloudinary.fromJson(json).secureUrl);
+    } on TimeoutException {
+      return const Gagal(TanpaKoneksi());
     } on http.ClientException {
       return const Gagal(TanpaKoneksi());
+    } on ApiException catch (galat) {
+      return Gagal(LayananBermasalah('cloudinary-${galat.kodeStatus}'));
     } on FormatException {
       return const Gagal(LayananBermasalah('cloudinary-json'));
     }
