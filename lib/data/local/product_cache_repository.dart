@@ -4,12 +4,14 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../domain/entities/produk.dart';
 import '../../domain/hasil.dart';
+import '../../domain/repositories/product_cache_repository.dart';
 import 'database_service.dart';
 
-/// ProductCacheRepository: cache produk untuk akses offline dan loading cepat.
+/// ProductCacheRepositorySqlite: implementasi kontrak ProductCacheRepository (domain);
+/// cache produk untuk akses offline dan loading cepat.
 /// Mengikuti pola "local-first, then server" dari Pertemuan 11.
-class ProductCacheRepository {
-  ProductCacheRepository(this._dbService);
+class ProductCacheRepositorySqlite implements ProductCacheRepository {
+  ProductCacheRepositorySqlite(this._dbService);
 
   final DatabaseService _dbService;
 
@@ -62,6 +64,7 @@ class ProductCacheRepository {
   }
 
   /// Menyimpan daftar produk ke cache (replace all).
+  @override
   Future<Hasil<void>> simpanSemua(List<Produk> produkList) async {
     try {
       final db = await _dbService.database;
@@ -84,6 +87,7 @@ class ProductCacheRepository {
   }
 
   /// Memuat semua produk dari cache.
+  @override
   Future<Hasil<List<Produk>>> muatSemua() async {
     try {
       final db = await _dbService.database;
@@ -96,6 +100,7 @@ class ProductCacheRepository {
   }
 
   /// Memuat produk berdasarkan kategori dari cache.
+  @override
   Future<Hasil<List<Produk>>> muatByKategori(String kategori) async {
     try {
       final db = await _dbService.database;
@@ -113,6 +118,7 @@ class ProductCacheRepository {
   }
 
   /// Mencari produk dari cache.
+  @override
   Future<Hasil<List<Produk>>> cari(String kataKunci) async {
     try {
       final db = await _dbService.database;
@@ -131,6 +137,7 @@ class ProductCacheRepository {
   }
 
   /// Menandai produk sebagai baru dilihat (untuk recently viewed).
+  @override
   Future<void> tandaiDilihat(String productId) async {
     try {
       final db = await _dbService.database;
@@ -146,6 +153,7 @@ class ProductCacheRepository {
   }
 
   /// Mendapatkan produk yang baru dilihat (maksimal 10).
+  @override
   Future<Hasil<List<Produk>>> getRecentlyViewed({int limit = 10}) async {
     try {
       final db = await _dbService.database;
@@ -163,6 +171,7 @@ class ProductCacheRepository {
   }
 
   /// Menghapus cache lama (lebih dari 7 hari).
+  @override
   Future<void> bersihkanCacheLama() async {
     try {
       final db = await _dbService.database;

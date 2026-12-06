@@ -13,18 +13,23 @@ Metode pemesanan yang tersedia ada dua, yaitu **Ambil Sendiri** dan **Makan di T
 - **Keranjang**: ditampilkan sebagai strip di atas navbar, dilengkapi voucher dan ringkasan pajak.
 - **Pesanan Aktif**: stepper status realtime dan tombol Batalkan selama pesanan belum dibayar, ditambah notifikasi saat status berubah.
 - **Riwayat**: pesanan selesai atau dibatalkan, dikelompokkan per bulan, dengan tombol "Pesan lagi".
-- **Akun**: ubah profil dan foto (diunggah ke Cloudinary), ubah kata sandi, pengaturan notifikasi, voucher saya, dan keluar.
+- **Akun**: ubah profil dan foto (kamera atau galeri, diunggah ke Cloudinary), ubah kata sandi, pengaturan notifikasi, voucher saya, pengaturan aplikasi, dan keluar.
+- **Jarak ke kedai**: kartu di Beranda menghitung jarak dari lokasi pengguna (dengan izin) dan membuka alamat kedai di aplikasi peta.
+- **Tersimpan di perangkat**: isi keranjang disimpan di SQLite, dan pengaturan aplikasi di `shared_preferences`, sehingga tidak hilang saat aplikasi ditutup.
 
 ## Teknologi
 
 | Bagian | Teknologi |
 |---|---|
 | Framework | Flutter (Dart SDK `^3.13.2`) |
-| State management | `provider` (hanya untuk keranjang), selebihnya `StreamBuilder` + repository |
+| State management | `provider` + `ChangeNotifier` (MVVM): satu ViewModel per fitur |
 | Autentikasi | `firebase_auth` |
 | Database | `cloud_firestore` |
 | Notifikasi push | `firebase_messaging` (FCM) |
-| Foto profil dan produk | Cloudinary (unggah lewat `http`, pemilih gambar `image_picker`) |
+| REST API | `http`: `LayananCloudinary` (HTTP + JSON), model `UnggahanCloudinary`, `ApiException`; diuji dengan `MockClient` |
+| Foto profil dan produk | Cloudinary, `image_picker` (kamera/galeri), `cached_network_image` |
+| Lokasi dan peta | `geolocator` (posisi dan izin), `url_launcher` (buka peta) |
+| Penyimpanan lokal | `shared_preferences` (pengaturan), `sqflite` (keranjang dan cache produk; di web lewat `sqflite_common_ffi_web`) |
 | Format tanggal dan mata uang | `intl` (locale `id_ID`) |
 
 ## Struktur Proyek
@@ -37,19 +42,24 @@ lib/
 ├── config/
 │   └── dependensi.dart  # Akar komposisi: satu-satunya tempat memilih implementasi
 ├── domain/              # Dart murni (tanpa Flutter/Firebase)
-│   ├── entities/        #   Produk, CartItem, Pesanan, Voucher, Profil, Notifikasi, MenuConfig
+│   ├── entities/        #   Produk, CartItem, Pesanan, Voucher, Profil, Notifikasi, MenuConfig, lokasi, FotoDipilih
 │   ├── repositories/    #   Kontrak (abstract class) repository
 │   ├── use_cases/       #   BuatPesanan, BatalkanPesanan, UbahProfil, PantauStatusPesanan
 │   └── hasil.dart       #   Hasil (Berhasil/Gagal) dan Kegagalan
-├── data/                # Implementasi kontrak: Firebase Auth, Firestore, FCM, Cloudinary (REST)
+├── data/                # Implementasi kontrak
+│   ├── repositories/    #   Firebase Auth, Firestore, FCM, Cloudinary, perangkat_asli (lokasi, kamera/galeri)
+│   ├── services/        #   Layanan REST (layanan_cloudinary, respons_json)
+│   ├── models/          #   Model JSON dari API (unggahan_cloudinary)
+│   └── local/           #   SQLite (database_service, keranjang, cache produk) dan shared_preferences
 ├── viewmodels/          # ChangeNotifier per fitur: Auth, Cart, Produk, Favorit, Profil,
-│                        #   Notifikasi, Pesanan, VoucherSaya
+│                        #   Notifikasi, Pesanan, VoucherSaya, JarakKedai, Settings
 ├── screens/             # View: Login, Daftar, Beranda, Menu, Cari, Favorit, Kustomisasi,
-│                        #   Keranjang, Pesanan, Promo, Notifikasi, Akun
+│                        #   Keranjang, Pesanan, Promo, Notifikasi, Akun, Pengaturan
 ├── theme/               # Token warna dan tipografi (AppTheme)
 └── widgets/             # Komponen UI bersama
 kopikita-design/         # Acuan desain (DESIGN.md, screenshot layar, aset)
-test/                    # Unit test ViewModel, use case, dan repository REST (data palsu / MockClient)
+docs/                    # ARSITEKTUR.md (penjelasan arsitektur lengkap)
+test/                    # Tes ViewModel, use case, perangkat, dan repository REST (data palsu / MockClient)
 ```
 
 ## Arsitektur: Clean Architecture + MVVM
@@ -61,16 +71,28 @@ View (screens/, widgets/) ──watch/read──▶ ViewModel (viewmodels/)
                          Domain: use case + kontrak repository (domain/)
                                               ▲
                                               │ implements
-                         Data: Firebase / Cloudinary (data/)
+                         Data: Firebase / Cloudinary / SQLite / perangkat (data/)
 ```
 
 - **Aturan ketergantungan**: `domain/` tidak mengimpor Flutter, Firebase, maupun `data/`. ViewModel dan View hanya mengenal kontrak di `domain/`; tidak ada View yang mengimpor Firebase atau `data/`.
 - **View** hanya menampilkan state ViewModel (`context.watch` / `Consumer`) dan meneruskan aksi pengguna. State tampilan murni (tab aktif, isi form, baris terbuka) tetap di widget.
 - **ViewModel** memegang state layar (memuat/data/galat lewat `StreamViewModel`) dan memanggil use case atau kontrak repository. Hasilnya kalimat siap tampil, bukan exception.
-- **Kegagalan**: exception Firebase/HTTP diterjemahkan **sekali** di `data/firebase_kegagalan.dart` menjadi `Kegagalan` (TanpaKoneksi, TanpaIzin, KredensialSalah, AturanDilanggar, LayananBermasalah).
+- **Hasil dan Kegagalan**: repository mengembalikan `Berhasil(nilai)` atau `Gagal(Kegagalan)`, bukan exception. Exception Firebase/HTTP diterjemahkan **sekali** (`data/firebase_kegagalan.dart`, dan di `FotoRepositoryCloudinary` untuk REST) menjadi `Kegagalan` (TanpaKoneksi, TanpaIzin, KredensialSalah, AturanDilanggar, LayananBermasalah, serta kegagalan perangkat seperti IzinDitolak dan IzinDiblokir).
+- **REST (Pertemuan 10)**: `LayananCloudinary` hanya mengurus HTTP dan JSON mentah (timeout 15 detik); `FotoRepositoryCloudinary` mengubahnya menjadi model dan `Hasil`.
 - **Dependency injection**: semua repository, use case, dan ViewModel dipasang di `config/dependensi.dart` lewat `provider`. ViewModel milik sesi (`buatPenyediaSesi`) dibuat ulang tiap kali akun berganti, sehingga keranjang dan data akun lama tidak terbawa.
+- **Penyimpanan lokal (Pertemuan 11)**: pengaturan aplikasi (`AppSettingsRepository`), keranjang (`CartLocalRepository`), dan cache produk (`ProductCacheRepository`) juga berupa kontrak di `domain/`, dengan implementasi di `data/local/`. Detailnya ada di bagian [Penyimpanan Lokal](#penyimpanan-lokal).
 - **Fitur perangkat (Pertemuan 13)**: lokasi (`geolocator`), kamera/galeri (`image_picker`), dan Pengaturan HP berada di balik kontrak `domain/repositories/perangkat_repository.dart`; implementasi asli di `data/repositories/perangkat_asli.dart`; dipakai lewat `JarakKedaiViewModel` (kartu jarak di Beranda) dan `ProfilViewModel` (foto profil, izin notifikasi). Izin baru diminta saat fitur dipakai; ditolak/diblokir → pesan + tombol Pengaturan.
 - **Pengujian**: karena semua bergantung pada kontrak, tes memakai repository palsu di `test/fakes/` (tanpa Firebase dan internet).
+
+### Pemetaan materi perkuliahan
+
+| Pertemuan | Topik | Di KopiKita |
+|---|---|---|
+| 9 | State management, MVVM, `provider` | `viewmodels/`, `Consumer`/`context.watch`, `MultiProvider` di `config/dependensi.dart` |
+| 10 | Async dan REST API | `LayananCloudinary` + `FotoRepositoryCloudinary`, model JSON, `MockClient` |
+| 11 | Penyimpanan lokal | `shared_preferences` (pengaturan), SQLite (keranjang, cache produk) |
+| 12 | Clean Architecture | Tiga lapisan, kontrak di `domain/`, `Hasil`/`Kegagalan`, use case, `dependensi.dart`, tes dengan data palsu |
+| 13 | Fitur perangkat dan izin | `geolocator`, `image_picker`, `url_launcher`, alur izin sopan |
 
 ## Cara Kerja Aplikasi
 
@@ -94,6 +116,34 @@ Hampir semua data dibaca sebagai stream Firestore oleh repository di `lib/data/`
 ### 4. Peran pengguna
 
 Setiap akun memiliki field `role` di dokumen `users/{uid}`, yaitu `pelanggan` (default untuk akun baru), `staf`, atau `admin`. Aplikasi ini ditujukan untuk pelanggan; peran staf dan admin dipakai oleh `kopikita-web` dan dicek di Firestore Security Rules.
+
+## Penyimpanan Lokal
+
+Implementasinya ada di `lib/data/local/`; ViewModel hanya mengenal kontrak di `domain/repositories/`.
+
+| Data | Alat | Keterangan |
+|---|---|---|
+| Pengaturan (tema, metode pesan bawaan, tampilkan produk habis, satuan jarak) | `shared_preferences` (`SharedPreferencesWithCache`) | Dibuat di `main()` sebelum `runApp`; halaman **Akun → Pengaturan** |
+| Isi keranjang | SQLite, tabel `cart_items` | Disimpan tiap keranjang berubah, dibaca lagi saat keranjang dibuka, dikosongkan setelah checkout |
+| Cache produk dan produk yang baru dilihat | SQLite, tabel `cached_products` dan `recently_viewed` | Repository sudah tersedia; katalog di layar masih dari stream Firestore |
+
+Catatan:
+
+- **Pengaturan belum semuanya berpengaruh.** Nilainya sudah tersimpan dan diingat antar sesi, tetapi tema gelap, metode pesan bawaan, filter produk habis, dan satuan jarak belum dibaca oleh layar lain. Menyambungkannya adalah pengembangan lanjutan.
+- **Web:** SQLite di Chrome memakai `sqflite_common_ffi_web` (berkas `web/sqlite3.wasm` dan `web/sqflite_sw.js` sudah ada; bila hilang, jalankan `dart run sqflite_common_ffi_web:setup`). Data web terikat pada port, jadi jalankan selalu dengan `flutter run -d chrome --web-port=8080`.
+- Hanya preferensi, keranjang, dan salinan menu yang disimpan lokal. Kata sandi dan token tidak disimpan di sini.
+
+## Fitur Perangkat dan Izin
+
+| Fitur | Paket | Izin | Kontrak → implementasi |
+|---|---|---|---|
+| Jarak ke kedai | `geolocator` | Lokasi (Android: `ACCESS_COARSE/FINE_LOCATION`; iOS: `NSLocationWhenInUseUsageDescription`) | `LayananLokasi` → `LayananLokasiGeolocator` |
+| Foto profil (kamera/galeri) | `image_picker` | iOS: `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription` | `PemilihFoto` → `PemilihFotoImagePicker` |
+| Buka Pengaturan HP | `geolocator` | – | `PengaturanPerangkat` → `PengaturanPerangkatAsli` |
+| Buka peta | `url_launcher` | Android: `<queries>` untuk `https` | langsung di `KartuJarakKedai` |
+| Notifikasi push | `firebase_messaging` | `POST_NOTIFICATIONS` (Android 13+) | `PushRepository` → `PushRepositoryFcm` |
+
+Alur izin lokasi dibuat sopan: kartu di Beranda lebih dulu menjelaskan manfaat dan privasi, dialog izin baru muncul saat pengguna menekan "Cek jarak ke kedai". Bila lokasi mati, izin ditolak, atau diblokir permanen, kartu menampilkan pesan dan tombol yang sesuai ("Nyalakan Lokasi", "Coba lagi", "Buka Pengaturan"); kembali dari Pengaturan memeriksa ulang otomatis. Pembatalan kamera/galeri tidak dianggap galat. Lokasi hanya dibaca saat tombol ditekan, dipakai untuk menghitung jarak di perangkat, dan tidak dikirim ke server. Semua perilaku ini diuji tanpa HP memakai versi palsu di `test/fakes/perangkat_palsu.dart`.
 
 ## Cara Menghubungkan dengan Database
 
@@ -209,7 +259,7 @@ counters/antrean
 
 ### Cloudinary (foto)
 
-Foto profil diunggah dari aplikasi ke Cloudinary memakai *unsigned upload preset*. Nilai `cloud name` dan `upload preset` ada di `lib/data/repositories/foto_repository_cloudinary.dart` dan harus sama dengan yang dipakai `kopikita-web`. Untuk memakai akun Cloudinary sendiri, buat upload preset bertipe *unsigned* yang mengizinkan folder `foto-profil`, lalu ganti konstanta `_cloudName` dan `_uploadPreset` di file tersebut. URL gambar (`secure_url`) yang dikembalikan Cloudinary disimpan ke Firestore, bukan file gambarnya.
+Foto profil diunggah dari aplikasi ke Cloudinary memakai *unsigned upload preset*. Nilai `cloud name` dan `upload preset` ada di `lib/data/services/layanan_cloudinary.dart` dan harus sama dengan yang dipakai `kopikita-web`. Untuk memakai akun Cloudinary sendiri, buat upload preset bertipe *unsigned* yang mengizinkan folder `foto-profil`, lalu ganti konstanta `_cloudName` dan `_uploadPreset` di file tersebut. URL gambar (`secure_url`) yang dikembalikan Cloudinary disimpan ke Firestore, bukan file gambarnya.
 
 ## Menjalankan Pengujian
 
@@ -217,7 +267,14 @@ Foto profil diunggah dari aplikasi ke Cloudinary memakai *unsigned upload preset
 flutter test
 ```
 
-Pengujian mencakup logika keranjang (`test/cart_provider_test.dart`), seperti perhitungan subtotal, diskon voucher, dan pajak, serta widget test dasar.
+Tes tidak membutuhkan Firebase, internet, maupun perangkat karena memakai data palsu (`test/fakes/`):
+
+- `cart_view_model_test.dart`: subtotal, diskon voucher, pajak, checkout.
+- `viewmodels/view_models_test.dart`: `AuthViewModel`, `ProfilViewModel`, `JarakKedaiViewModel`.
+- `domain/use_cases/`: use case `BatalkanPesanan`, `BuatPesanan`, `UbahProfil`, `PantauStatusPesanan`.
+- `data/`: layanan dan repository REST dengan `MockClient`, serta model JSON.
+- `perangkat_test.dart`: jarak, arah, dan pesan izin dengan perangkat palsu.
+- `widget_test.dart`: widget test dasar.
 
 ## Build APK
 
@@ -233,9 +290,13 @@ Hasilnya berada di `build/app/outputs/flutter-apk/app-release.apk`.
 - **Menu kosong setelah login** — database belum di-seed. Jalankan langkah 3.
 - **Gagal checkout "Tidak punya izin membuat pesanan"** — rules untuk koleksi `orders` dan `counters` belum mengizinkan pelanggan membuat pesanan.
 - **Upload foto gagal** — periksa bahwa upload preset Cloudinary bertipe *unsigned* dan mengizinkan folder `foto-profil`.
+- **Pengaturan atau keranjang kosong lagi di Chrome** — port berubah sehingga data web berbeda. Jalankan dengan `--web-port=8080`.
+- **SQLite error di Chrome** — jalankan `dart run sqflite_common_ffi_web:setup`, lalu mulai ulang aplikasi.
+- **Jarak ke kedai tidak muncul** — nyalakan Lokasi di HP; bila izin ditolak permanen, buka Pengaturan lewat tombol di kartu.
 - **Push notification tidak muncul** — pastikan izin notifikasi diberikan (Android 13 ke atas) dan perangkat memiliki Google Play Services.
 
 ## Dokumen Lain
 
+- `docs/ARSITEKTUR.md` — penjelasan arsitektur: lapisan, alur data, fitur perangkat dan izin.
 - `kopikita-design/design/DESIGN.md` — acuan desain UI (warna, tipografi, komponen, perilaku layar).
 - `PEMBAGIAN_TUGAS.md` — pembagian tugas tim dan kontrak data Firestore.

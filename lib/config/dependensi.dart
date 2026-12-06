@@ -21,12 +21,14 @@ import '../data/repositories/voucher_repository_firestore.dart';
 import '../data/services/layanan_cloudinary.dart';
 import '../domain/repositories/app_settings_repository.dart';
 import '../domain/repositories/auth_repository.dart';
+import '../domain/repositories/cart_local_repository.dart';
 import '../domain/repositories/favorit_repository.dart';
 import '../domain/repositories/foto_repository.dart';
 import '../domain/repositories/menu_config_repository.dart';
 import '../domain/repositories/notifikasi_repository.dart';
 import '../domain/repositories/order_repository.dart';
 import '../domain/repositories/perangkat_repository.dart';
+import '../domain/repositories/product_cache_repository.dart';
 import '../domain/repositories/product_repository.dart';
 import '../domain/repositories/profil_repository.dart';
 import '../domain/repositories/push_repository.dart';
@@ -100,10 +102,10 @@ List<SingleChildWidget> buatPenyedia() {
       create: (c) => AppSettingsRepositoryImpl(c.read<SharedPreferencesWithCache>()),
     ),
     Provider<CartLocalRepository>(
-      create: (c) => CartLocalRepository(c.read<DatabaseService>()),
+      create: (c) => CartLocalRepositorySqlite(c.read<DatabaseService>()),
     ),
     Provider<ProductCacheRepository>(
-      create: (c) => ProductCacheRepository(c.read<DatabaseService>()),
+      create: (c) => ProductCacheRepositorySqlite(c.read<DatabaseService>()),
     ),
 
     // ---------- Use case (domain) ----------

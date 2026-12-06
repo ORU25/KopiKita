@@ -1,14 +1,14 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/local/cart_local_repository.dart';
-import '../data/local/product_cache_repository.dart';
 import '../domain/entities/cart_item.dart';
 import '../domain/entities/menu_config.dart';
 import '../domain/entities/pesanan.dart';
 import '../domain/entities/voucher.dart';
 import '../domain/entities/voucher_rules.dart';
 import '../domain/hasil.dart';
+import '../domain/repositories/cart_local_repository.dart';
 import '../domain/repositories/menu_config_repository.dart';
+import '../domain/repositories/product_cache_repository.dart';
 import '../domain/repositories/voucher_repository.dart';
 import '../domain/use_cases/buat_pesanan.dart';
 import 'pesan_kegagalan.dart';
@@ -99,15 +99,17 @@ class CartViewModel extends ChangeNotifier {
     _config = await _configRepo.ambil();
     _configTermuat = true;
     
-    // Load cart from local storage
-    final hasil = await _cartLocalRepo.muatSemua();
-    switch (hasil) {
-      case Berhasil(:final nilai):
-        _items.clear();
-        _items.addAll(nilai);
-      case Gagal():
-        // Ignore error, start with empty cart
-        break;
+    // Pulihkan keranjang dari penyimpanan lokal HANYA bila keranjang di memori
+    // masih kosong, agar item yang baru ditambahkan tidak tertimpa.
+    if (_items.isEmpty) {
+      final hasil = await _cartLocalRepo.muatSemua();
+      switch (hasil) {
+        case Berhasil(:final nilai):
+          _items.addAll(nilai);
+        case Gagal():
+          // Abaikan galat, mulai dengan keranjang kosong
+          break;
+      }
     }
     notifyListeners();
   }

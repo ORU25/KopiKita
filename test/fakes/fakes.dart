@@ -1,8 +1,8 @@
 // Repository palsu lainnya (di memori, tanpa Firebase) + perakit CartViewModel.
 import 'dart:typed_data';
 
-import 'package:kopikita/data/local/cart_local_repository.dart';
-import 'package:kopikita/data/local/product_cache_repository.dart';
+import 'package:kopikita/domain/repositories/cart_local_repository.dart';
+import 'package:kopikita/domain/repositories/product_cache_repository.dart';
 import 'package:kopikita/domain/entities/cart_item.dart';
 import 'package:kopikita/domain/entities/menu_config.dart';
 import 'package:kopikita/domain/entities/notifikasi.dart';

@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import '../../domain/entities/cart_item.dart';
 import '../../domain/hasil.dart';
+import '../../domain/repositories/cart_local_repository.dart';
 import 'database_service.dart';
 
-/// CartLocalRepository: menyimpan keranjang ke SQLite lokal.
+/// CartLocalRepositorySqlite: implementasi kontrak CartLocalRepository (domain)
+/// yang menyimpan keranjang ke SQLite lokal.
 /// Digunakan untuk persistensi keranjang antar restart aplikasi.
-class CartLocalRepository {
-  CartLocalRepository(this._dbService);
+class CartLocalRepositorySqlite implements CartLocalRepository {
+  CartLocalRepositorySqlite(this._dbService);
 
   final DatabaseService _dbService;
 
@@ -52,6 +54,7 @@ class CartLocalRepository {
   }
 
   /// Menyimpan seluruh isi keranjang (replace all).
+  @override
   Future<Hasil<void>> simpanSemua(List<CartItem> items) async {
     try {
       final db = await _dbService.database;
@@ -77,6 +80,7 @@ class CartLocalRepository {
   }
 
   /// Memuat seluruh isi keranjang dari database.
+  @override
   Future<Hasil<List<CartItem>>> muatSemua() async {
     try {
       final db = await _dbService.database;
@@ -89,6 +93,7 @@ class CartLocalRepository {
   }
 
   /// Menghapus semua item keranjang (setelah checkout berhasil).
+  @override
   Future<Hasil<void>> hapusSemua() async {
     try {
       final db = await _dbService.database;
