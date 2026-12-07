@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../viewmodels/settings_view_model.dart';
 import '../theme/app_theme.dart';
 
-/// SettingsPage: halaman pengaturan aplikasi (tema, metode pesan, dll.)
+/// SettingsPage: halaman pengaturan aplikasi (metode pesan, dll.)
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -23,9 +23,6 @@ class SettingsPage extends StatelessWidget {
         builder: (context, vm, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _SectionHeader(judul: 'Tampilan'),
-            _ThemeTile(vm: vm),
-            const Divider(height: 24),
             _SectionHeader(judul: 'Pesan'),
             _Tile(
               ikon: Icons.shopping_bag_outlined,
@@ -127,73 +124,6 @@ class _Tile extends StatelessWidget {
       title: Text(judul, style: ts(16, 700)),
       subtitle: Text(subtitle, style: ts(13, 500, color: AppColors.muted)),
       trailing: trailing,
-    );
-  }
-}
-
-class _ThemeTile extends StatelessWidget {
-  final SettingsViewModel vm;
-  const _ThemeTile({required this.vm});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(Icons.brightness_6_rounded, color: AppColors.primary, size: 24),
-      title: Text('Tema', style: ts(16, 700)),
-      subtitle: Text(_themeLabel(vm.themeMode), style: ts(13, 500, color: AppColors.muted)),
-      trailing: _ThemeChips(vm: vm),
-    );
-  }
-
-  String _themeLabel(ThemeMode mode) => switch (mode) {
-    ThemeMode.light => 'Terang',
-    ThemeMode.dark => 'Gelap',
-    ThemeMode.system => 'Ikuti sistem',
-  };
-}
-
-class _ThemeChips extends StatelessWidget {
-  final SettingsViewModel vm;
-  const _ThemeChips({required this.vm});
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 220),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          _ThemeChip(label: 'Sistem', mode: ThemeMode.system, vm: vm),
-          _ThemeChip(label: 'Terang', mode: ThemeMode.light, vm: vm),
-          _ThemeChip(label: 'Gelap', mode: ThemeMode.dark, vm: vm),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThemeChip extends StatelessWidget {
-  final String label;
-  final ThemeMode mode;
-  final SettingsViewModel vm;
-
-  const _ThemeChip({required this.label, required this.mode, required this.vm});
-
-  @override
-  Widget build(BuildContext context) {
-    final dipilih = vm.themeMode == mode;
-    return ChoiceChip(
-      label: Text(label, style: ts(12, 700)),
-      selected: dipilih,
-      onSelected: (_) => vm.setThemeMode(mode),
-      selectedColor: AppColors.tint,
-      labelStyle: ts(12, 700, color: dipilih ? AppColors.ink : AppColors.textSecondary),
-      side: BorderSide(color: dipilih ? AppColors.primary : AppColors.dividerList),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     );
   }
 }
